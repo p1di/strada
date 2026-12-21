@@ -1,9 +1,13 @@
+#hud {
+  z-index: 2 !important;
+}
+
 #strada-music {
   position: fixed;
   top: max(env(safe-area-inset-top), 12px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 4;
+  z-index: 1;
   font-family: Bahnschrift, "Segoe UI", system-ui, -apple-system, sans-serif;
   color: #f4f4ed;
   user-select: none;
