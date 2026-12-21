@@ -19,6 +19,13 @@
   opacity: 1;
 }
 
+#strada-walk-ui .sw-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
 #strada-walk-ui .sw-btn {
   pointer-events: auto;
   appearance: none;
@@ -37,6 +44,7 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
+  white-space: nowrap;
   box-shadow: 0 4px 18px rgba(6, 12, 18, 0.5);
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
 }
@@ -51,9 +59,18 @@
   transform: scale(0.96);
 }
 
-#strada-walk-ui.walking .sw-btn {
+#strada-walk-ui .sw-btn.active,
+#strada-walk-ui.walking .sw-btn-main {
   border-color: rgba(255, 209, 100, 0.6);
   color: #ffd164;
+}
+
+#strada-walk-ui .sw-btn-walk-only {
+  display: none;
+}
+
+#strada-walk-ui.walking .sw-btn-walk-only {
+  display: inline-flex;
 }
 
 #strada-walk-ui .sw-key {
@@ -77,6 +94,7 @@
   padding: 4px 11px;
   opacity: 0;
   transform: translateY(4px);
+  pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
   white-space: nowrap;
 }
