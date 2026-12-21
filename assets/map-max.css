@@ -1,0 +1,144 @@
+#strada-map-max {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 10, 14, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: Bahnschrift, "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #f4f4ed;
+  padding: 20px;
+}
+
+#strada-map-max.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#strada-map-max .mm-card {
+  width: min(920px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(168deg, rgba(22, 29, 35, 0.94), rgba(9, 13, 18, 0.96));
+  border: 1px solid rgba(239, 244, 244, 0.24);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  transform: scale(0.96) translateY(8px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#strada-map-max.open .mm-card {
+  transform: scale(1) translateY(0);
+}
+
+#strada-map-max .mm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(239, 244, 244, 0.14);
+}
+
+#strada-map-max .mm-title-group {
+  flex: 1;
+  min-width: 0;
+}
+
+#strada-map-max .mm-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fffcf2;
+}
+
+#strada-map-max .mm-sub {
+  font-size: 12px;
+  color: rgba(244, 244, 237, 0.68);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+#strada-map-max .mm-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#strada-map-max .mm-btn {
+  appearance: none;
+  border: 1px solid rgba(239, 244, 244, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f4ed;
+  font: inherit;
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+#strada-map-max .mm-btn:hover,
+#strada-map-max .mm-btn.active {
+  background: rgba(255, 209, 100, 0.18);
+  border-color: rgba(255, 209, 100, 0.5);
+  color: #ffd164;
+}
+
+#strada-map-max .mm-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  line-height: 1;
+}
+
+#strada-map-max .mm-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+#strada-map-max canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#strada-map-max .mm-legend {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: rgba(244, 244, 237, 0.72);
+  background: rgba(9, 13, 18, 0.72);
+  border: 1px solid rgba(239, 244, 244, 0.14);
+  border-radius: 8px;
+  padding: 5px 10px;
+  pointer-events: none;
+}
+
+#strada-map-max .mm-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.navigator {
+  cursor: pointer;
+}
