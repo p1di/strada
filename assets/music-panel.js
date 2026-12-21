@@ -37,6 +37,9 @@
     } else {
       audio.volume = Math.min(1, target);
     }
+    if (scWidget) {
+      try { scWidget.setVolume(prefs.muted ? 0 : Math.min(100, Math.round(target * 100))); } catch {}
+    }
   };
   const ensureAudioGraph = () => {
     if (audioCtx) {
@@ -64,24 +67,30 @@
       applyGain();
     }
   };
-  applyGain();
 
   const AUDIO_RE = /\.(mp3|opus|m4a|flac|ogg|wav)$/i;
-  let tracks = [];
-  let currentIndex = -1;
-  let seeking = false;
+  let localTracks = [];
+  let localIndex = -1;
   let searchQuery = "";
   let errorStreak = 0;
 
+  // SoundCloud hidden widget state
+  const scHiddenHost = document.createElement("div");
+  scHiddenHost.id = "strada-sc-hidden-host";
+  scHiddenHost.setAttribute("aria-hidden", "true");
+  document.body.appendChild(scHiddenHost);
+
+  let scIframe = null;
+  let scWidget = null;
+  let scPlaying = false;
+  let scTracks = []; // [{ title, duration }]
+  let scIndex = -1;
+  let scDuration = 0;
+  let scLoading = false;
+  let scApiPromise = null;
+
   const formatTitle = (name) =>
     name.replace(/^.*[\\/]/, "").replace(AUDIO_RE, "").replace(/[_]+/g, " ").trim() || "Untitled";
-
-  const formatTime = (sec) => {
-    if (!Number.isFinite(sec) || sec < 0) return "0:00";
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    return `${m}:${s < 10 ? "0" : ""}${s}`;
-  };
 
   const escapeHtml = (s) =>
     s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
@@ -105,11 +114,41 @@
     }
   };
 
+  const formatScSound = (sound, fallbackIdx) => {
+    if (!sound) return `Track ${(fallbackIdx ?? 0) + 1}`;
+    const title = (sound.title || "").trim();
+    const user = (sound.user?.username || "").trim();
+    if (!title) return `Track ${(fallbackIdx ?? 0) + 1}`;
+    return user && !title.toLowerCase().includes(user.toLowerCase()) ? `${title} — ${user}` : title;
+  };
+
   const buildScEmbedUrl = (url) =>
     "https://w.soundcloud.com/player/?url=" +
     encodeURIComponent(url.trim()) +
     "&color=%23ffd164&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false&visual=false";
 
+  const ensureScApi = () => {
+    if (window.SC?.Widget) return Promise.resolve(window.SC.Widget);
+    if (scApiPromise) return scApiPromise;
+    scApiPromise = new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = "https://w.soundcloud.com/player/api.js";
+      s.async = true;
+      s.onload = () => resolve(window.SC?.Widget || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+    return scApiPromise;
+  };
+
+  const sendScCmd = (method) => {
+    if (!scIframe || !scIframe.contentWindow) return;
+    try {
+      scIframe.contentWindow.postMessage(JSON.stringify({ method }), "https://w.soundcloud.com");
+    } catch {}
+  };
+
+  // Build DOM
   const root = document.createElement("aside");
   root.id = "strada-music";
   root.setAttribute("aria-label", "Background music player");
@@ -143,45 +182,38 @@
               <button class="sm-tab" data-tab="local" role="tab" type="button">Local Folder</button>
               <button class="sm-tab" data-tab="sc" role="tab" type="button">SoundCloud</button>
             </div>
-            <div class="sm-pane" data-pane="local">
-              <div class="sm-search-row">
-                <input class="sm-search" type="search" placeholder="Search songs... (Ctrl+F)" autocomplete="off" spellcheck="false" aria-label="Search songs">
-              </div>
-              <div class="sm-progress-row">
-                <span class="sm-time cur">0:00</span>
-                <input class="sm-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
-                <span class="sm-time end">0:00</span>
-              </div>
-              <div class="sm-controls-row">
-                <button class="sm-btn" data-act="mute" title="Mute / Unmute" aria-label="Mute">
-                  <svg class="ic-vol" viewBox="0 0 16 16"><path d="M2 6h3l4-3.5v11L5 10H2V6zm9.2-1.8l1.1-1.1A6.5 6.5 0 0 1 14 8a6.5 6.5 0 0 1-1.7 4.9l-1.1-1.1A5 5 0 0 0 12.5 8c0-1.5-.5-2.8-1.3-3.8z"/></svg>
-                  <svg class="ic-muted" viewBox="0 0 16 16" style="display:none"><path d="M2 6h3l4-3.5v11L5 10H2V6zm9.3.2L12.7 4.8 14 6.1 12.6 7.5 14 8.9l-1.3 1.3-1.4-1.4-1.4 1.4-1.3-1.3 1.4-1.4-1.4-1.4L10 4.8l1.3 1.4z"/></svg>
-                </button>
-                <input class="sm-vol" type="range" min="0" max="1.5" step="0.02" value="${prefs.volume}" aria-label="Volume">
-                <div class="sm-spacer"></div>
-                <button class="sm-btn ${prefs.shuffle ? "active" : ""}" data-act="shuffle" title="Shuffle" aria-label="Shuffle">
-                  <svg viewBox="0 0 16 16"><path d="M11 2h3v3h-1.5V3.6L9.9 6.2 8.8 5.1 11.4 2.5H11V2zM2 4h3.2l6.6 7.5H12.5V10H14v3h-3v-1.5h.4L4.8 4H2V4zm0 8h2.8l2-2.3 1.1 1.1-2.5 2.7H2V12z"/></svg>
-                </button>
-                <button class="sm-btn ${prefs.repeat === "one" ? "active" : ""}" data-act="repeat" title="${prefs.repeat === "one" ? "Repeat: One" : "Repeat: All"}" aria-label="Repeat mode">
-                  <svg viewBox="0 0 16 16"><path d="M11 2l3 2.5L11 7V5.2H4.5A1.5 1.5 0 0 0 3 6.7V9H1.5V6.7a3 3 0 0 1 3-3H11V2zm-6 12l-3-2.5L5 9v1.8h6.5a1.5 1.5 0 0 0 1.5-1.5V7h1.5v2.3a3 3 0 0 1-3 3H5V14z"/></svg>
-                </button>
-                <button class="sm-add-btn" data-act="folder" title="Choose a local music folder">+ Folder</button>
-                <input class="sm-folder-input" type="file" webkitdirectory multiple accept=".mp3,.opus,.m4a,.flac,.ogg,.wav,audio/*" hidden>
-              </div>
-              <div class="sm-list"></div>
-            </div>
-            <div class="sm-pane" data-pane="sc">
+            <div class="sm-sc-bar">
               <div class="sm-sc-form">
                 <input class="sm-sc-input" type="url" placeholder="Paste SoundCloud track or playlist URL..." autocomplete="off" spellcheck="false" aria-label="SoundCloud URL" value="${escapeHtml(scPrefs.url)}">
                 <button class="sm-add-btn" data-act="sc-load" type="button">Load</button>
               </div>
               <div class="sm-sc-err" hidden></div>
               <div class="sm-sc-recents"></div>
-              <div class="sm-sc-host"></div>
             </div>
+            <div class="sm-search-row">
+              <input class="sm-search" type="search" placeholder="Search songs... (Ctrl+F)" autocomplete="off" spellcheck="false" aria-label="Search songs">
+            </div>
+            <div class="sm-controls-row">
+              <button class="sm-btn" data-act="mute" title="Mute / Unmute" aria-label="Mute">
+                <svg class="ic-vol" viewBox="0 0 16 16"><path d="M2 6h3l4-3.5v11L5 10H2V6zm9.2-1.8l1.1-1.1A6.5 6.5 0 0 1 14 8a6.5 6.5 0 0 1-1.7 4.9l-1.1-1.1A5 5 0 0 0 12.5 8c0-1.5-.5-2.8-1.3-3.8z"/></svg>
+                <svg class="ic-muted" viewBox="0 0 16 16" style="display:none"><path d="M2 6h3l4-3.5v11L5 10H2V6zm9.3.2L12.7 4.8 14 6.1 12.6 7.5 14 8.9l-1.3 1.3-1.4-1.4-1.4 1.4-1.3-1.3 1.4-1.4-1.4-1.4L10 4.8l1.3 1.4z"/></svg>
+              </button>
+              <input class="sm-vol" type="range" min="0" max="1.5" step="0.02" value="${prefs.volume}" aria-label="Volume">
+              <div class="sm-spacer"></div>
+              <button class="sm-btn ${prefs.shuffle ? "active" : ""}" data-act="shuffle" title="Shuffle" aria-label="Shuffle">
+                <svg viewBox="0 0 16 16"><path d="M11 2h3v3h-1.5V3.6L9.9 6.2 8.8 5.1 11.4 2.5H11V2zM2 4h3.2l6.6 7.5H12.5V10H14v3h-3v-1.5h.4L4.8 4H2V4zm0 8h2.8l2-2.3 1.1 1.1-2.5 2.7H2V12z"/></svg>
+              </button>
+              <button class="sm-btn ${prefs.repeat === "one" ? "active" : ""}" data-act="repeat" title="${prefs.repeat === "one" ? "Repeat: One" : "Repeat: All"}" aria-label="Repeat mode">
+                <svg viewBox="0 0 16 16"><path d="M11 2l3 2.5L11 7V5.2H4.5A1.5 1.5 0 0 0 3 6.7V9H1.5V6.7a3 3 0 0 1 3-3H11V2zm-6 12l-3-2.5L5 9v1.8h6.5a1.5 1.5 0 0 0 1.5-1.5V7h1.5v2.3a3 3 0 0 1-3 3H5V14z"/></svg>
+              </button>
+              <button class="sm-add-btn sm-folder-btn" data-act="folder" title="Choose a local music folder">+ Folder</button>
+              <input class="sm-folder-input" type="file" webkitdirectory multiple accept=".mp3,.opus,.m4a,.flac,.ogg,.wav,audio/*" hidden>
+            </div>
+            <div class="sm-list"></div>
           </div>
         </div>
       </div>
+      <div class="sm-progress-line" title="Click to seek"><div class="sm-progress-fill"></div></div>
     </div>
   `;
 
@@ -190,182 +222,76 @@
   const elTitle = root.querySelector(".sm-title");
   const elSearch = root.querySelector(".sm-search");
   const elList = root.querySelector(".sm-list");
-  const elSeek = root.querySelector(".sm-seek");
-  const elCur = root.querySelector(".sm-time.cur");
-  const elEnd = root.querySelector(".sm-time.end");
   const elVol = root.querySelector(".sm-vol");
+  const elFolderBtn = root.querySelector(".sm-folder-btn");
   const elFolderInput = root.querySelector(".sm-folder-input");
+  const elProgressLine = root.querySelector(".sm-progress-line");
+  const elProgressFill = root.querySelector(".sm-progress-fill");
+  const elScBar = root.querySelector(".sm-sc-bar");
+  const elScInput = root.querySelector(".sm-sc-input");
+  const elScErr = root.querySelector(".sm-sc-err");
+  const elScRecents = root.querySelector(".sm-sc-recents");
   const icPlay = root.querySelector(".ic-play");
   const icPause = root.querySelector(".ic-pause");
   const icVol = root.querySelector(".ic-vol");
   const icMuted = root.querySelector(".ic-muted");
 
-  const elScInput = root.querySelector(".sm-sc-input");
-  const elScErr = root.querySelector(".sm-sc-err");
-  const elScRecents = root.querySelector(".sm-sc-recents");
-  const elScHost = root.querySelector(".sm-sc-host");
-  let scIframe = null;
-  let scWidget = null;
-  let scPlaying = false;
-  let scTrackTitle = "";
-  let scApiPromise = null;
-
-  const ensureScApi = () => {
-    if (window.SC?.Widget) return Promise.resolve(window.SC.Widget);
-    if (scApiPromise) return scApiPromise;
-    scApiPromise = new Promise((resolve) => {
-      const s = document.createElement("script");
-      s.src = "https://w.soundcloud.com/player/api.js";
-      s.async = true;
-      s.onload = () => resolve(window.SC?.Widget || null);
-      s.onerror = () => resolve(null);
-      document.head.appendChild(s);
-    });
-    return scApiPromise;
+  const setProgress = (ratio) => {
+    const r = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
+    elProgressFill.style.transform = `scaleX(${r})`;
   };
 
-  const sendScCmd = (method) => {
-    if (!scIframe || !scIframe.contentWindow) return;
-    try {
-      scIframe.contentWindow.postMessage(JSON.stringify({ method }), "https://w.soundcloud.com");
-    } catch {}
-  };
+  const activeTracks = () => (prefs.tab === "sc" ? scTracks : localTracks);
+  const activeIndex = () => (prefs.tab === "sc" ? scIndex : localIndex);
 
   const updateBarTitle = () => {
+    const list = activeTracks();
+    const idx = activeIndex();
     if (prefs.tab === "sc") {
-      if (scTrackTitle) elTitle.textContent = scTrackTitle;
-      else if (scPrefs.url) elTitle.textContent = "SoundCloud · " + shortScLabel(scPrefs.url);
+      if (scLoading && !list.length) elTitle.textContent = "Loading SoundCloud...";
+      else if (idx >= 0 && list[idx]) elTitle.textContent = list[idx].title;
+      else if (scPrefs.url) elTitle.textContent = shortScLabel(scPrefs.url);
       else elTitle.textContent = "SoundCloud";
       return;
     }
-    if (!tracks.length) elTitle.textContent = "Music";
-    else if (currentIndex >= 0 && tracks[currentIndex]) elTitle.textContent = tracks[currentIndex].title;
-    else elTitle.textContent = `${tracks.length} track${tracks.length === 1 ? "" : "s"}`;
+    if (!list.length) elTitle.textContent = "Music";
+    else if (idx >= 0 && list[idx]) elTitle.textContent = list[idx].title;
+    else elTitle.textContent = `${list.length} track${list.length === 1 ? "" : "s"}`;
   };
 
-  const onScSound = (sound) => {
-    if (!sound || !sound.title) return;
-    const user = sound.user?.username?.trim() || "";
-    const title = sound.title.trim();
-    scTrackTitle = user && !title.toLowerCase().includes(user.toLowerCase()) ? `${title} — ${user}` : title;
+  const renderList = () => {
     updateBarTitle();
-  };
-
-  const refreshScTrack = () => {
-    if (!scWidget) return;
-    try {
-      scWidget.getCurrentSound(onScSound);
-      scWidget.isPaused((p) => {
-        scPlaying = !p;
-        syncPlayState();
-      });
-    } catch {}
-  };
-
-  const bindScWidget = (iframe) => {
-    scWidget = null;
-    scPlaying = false;
-    scTrackTitle = "";
-    syncPlayState();
-    ensureScApi().then((Widget) => {
-      if (!Widget || iframe !== scIframe) return;
-      try {
-        const w = Widget(iframe);
-        scWidget = w;
-        const ev = Widget.Events || { READY: "ready", PLAY: "play", PAUSE: "pause", FINISH: "finish" };
-        w.bind(ev.READY, () => {
-          if (iframe !== scIframe) return;
-          refreshScTrack();
-        });
-        w.bind(ev.PLAY, () => {
-          if (iframe !== scIframe) return;
-          scPlaying = true;
-          syncPlayState();
-          try { w.getCurrentSound(onScSound); } catch {}
-        });
-        w.bind(ev.PAUSE, () => {
-          if (iframe !== scIframe) return;
-          scPlaying = false;
-          syncPlayState();
-        });
-        w.bind(ev.FINISH, () => {
-          if (iframe !== scIframe) return;
-          scPlaying = false;
-          syncPlayState();
-          setTimeout(() => { if (iframe === scIframe) refreshScTrack(); }, 300);
-        });
-      } catch {}
-    });
-  };
-
-  const renderScRecents = () => {
-    if (!scPrefs.recents.length) {
-      elScRecents.innerHTML = "";
+    const list = activeTracks();
+    const cur = activeIndex();
+    if (!list.length) {
+      if (prefs.tab === "sc") {
+        elList.innerHTML = scLoading
+          ? `<div class="sm-empty">Loading tracks from SoundCloud...</div>`
+          : `<div class="sm-empty">Paste a <code>soundcloud.com</code> track or playlist URL above and click <code>Load</code>.</div>`;
+      } else {
+        elList.innerHTML = `<div class="sm-empty">Click <code>+ Folder</code> to pick a local music folder<br>or drag &amp; drop audio files here.<br>Press <code>Ctrl+F</code> to search.</div>`;
+      }
       return;
     }
-    elScRecents.innerHTML = scPrefs.recents
+    const q = searchQuery.trim().toLowerCase();
+    const matches = [];
+    for (let idx = 0; idx < list.length; idx++) {
+      const t = list[idx];
+      if (!q || t.title.toLowerCase().includes(q)) matches.push({ t, idx });
+    }
+    if (!matches.length) {
+      elList.innerHTML = `<div class="sm-empty">No songs matching <code>${escapeHtml(searchQuery.trim())}</code></div>`;
+      return;
+    }
+    elList.innerHTML = matches
       .map(
-        (u, i) =>
-          `<span class="sm-sc-chip" data-sc-idx="${i}" title="${escapeHtml(u)}">
-            <span class="sm-sc-chip-label">${escapeHtml(shortScLabel(u))}</span>
-            <span class="sm-sc-chip-del" data-sc-del="${i}" title="Remove">×</span>
-          </span>`
+        ({ t, idx }) =>
+          `<div class="sm-track ${idx === cur ? "current" : ""}" data-idx="${idx}">
+            <span class="sm-track-num">${idx + 1}</span>
+            <span class="sm-track-name">${escapeHtml(t.title)}</span>
+          </div>`
       )
       .join("");
-  };
-
-  const loadSoundCloud = (rawUrl) => {
-    const url = (rawUrl || "").trim();
-    if (!url || !isSoundCloudUrl(url)) {
-      elScErr.textContent = "Please paste a valid soundcloud.com track or playlist URL.";
-      elScErr.hidden = false;
-      return;
-    }
-    elScErr.hidden = true;
-    audio.pause();
-    scPrefs.url = url;
-    scPrefs.recents = [url, ...scPrefs.recents.filter((u) => u !== url)].slice(0, 5);
-    saveScPrefs();
-    renderScRecents();
-
-    const isSet = /\/sets\/|\/likes|\/tracks/i.test(url);
-    elScHost.innerHTML = "";
-    scIframe = document.createElement("iframe");
-    scIframe.className = "sm-sc-frame" + (isSet ? " tall" : "");
-    scIframe.allow = "autoplay";
-    scIframe.referrerPolicy = "origin";
-    scIframe.title = "SoundCloud player";
-    scIframe.src = buildScEmbedUrl(url);
-    elScHost.appendChild(scIframe);
-    bindScWidget(scIframe);
-    updateBarTitle();
-  };
-
-  const syncTab = () => {
-    const tab = prefs.tab === "sc" ? "sc" : "local";
-    prefs.tab = tab;
-    root.querySelectorAll(".sm-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    root.querySelectorAll(".sm-pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === tab));
-    if (tab === "sc") {
-      audio.pause();
-      if (scPrefs.url && !scIframe) {
-        loadSoundCloud(scPrefs.url);
-      } else if (!scIframe) {
-        elScHost.innerHTML = `<div class="sm-empty">Paste any <code>soundcloud.com</code> track, artist, or playlist link above and click <code>Load</code>.</div>`;
-      } else {
-        refreshScTrack();
-      }
-      updateBarTitle();
-    } else {
-      if (scWidget) {
-        try { scWidget.pause(); } catch {}
-      } else {
-        sendScCmd("pause");
-      }
-      scPlaying = false;
-      renderList();
-    }
-    syncPlayState();
   };
 
   const syncPlayState = () => {
@@ -386,82 +312,233 @@
     root.classList.toggle("open", prefs.open);
   };
 
+  const renderScRecents = () => {
+    if (!scPrefs.recents.length) {
+      elScRecents.innerHTML = "";
+      return;
+    }
+    elScRecents.innerHTML = scPrefs.recents
+      .map(
+        (u, i) =>
+          `<span class="sm-sc-chip" data-sc-idx="${i}" title="${escapeHtml(u)}">
+            <span class="sm-sc-chip-label">${escapeHtml(shortScLabel(u))}</span>
+            <span class="sm-sc-chip-del" data-sc-del="${i}" title="Remove">×</span>
+          </span>`
+      )
+      .join("");
+  };
+
+  const refreshScState = () => {
+    if (!scWidget) return;
+    try {
+      scWidget.getCurrentSoundIndex((idx) => {
+        if (typeof idx === "number" && idx >= 0) scIndex = idx;
+        scWidget.getCurrentSound((sound) => {
+          if (sound) {
+            if (Number.isFinite(sound.duration) && sound.duration > 0) scDuration = sound.duration;
+            if (scIndex >= 0 && scTracks[scIndex]) {
+              scTracks[scIndex].title = formatScSound(sound, scIndex);
+            } else if (sound.title && !scTracks.length) {
+              scTracks = [{ title: formatScSound(sound, 0), duration: sound.duration || 0 }];
+              scIndex = 0;
+            }
+          }
+          renderList();
+        });
+      });
+      scWidget.isPaused((p) => {
+        scPlaying = !p;
+        syncPlayState();
+      });
+    } catch {}
+  };
+
+  const bindScWidget = (iframe) => {
+    scWidget = null;
+    scPlaying = false;
+    scTracks = [];
+    scIndex = -1;
+    scDuration = 0;
+    scLoading = true;
+    setProgress(0);
+    syncPlayState();
+    renderList();
+
+    ensureScApi().then((Widget) => {
+      if (!Widget || iframe !== scIframe) return;
+      try {
+        const w = Widget(iframe);
+        scWidget = w;
+        const ev = Widget.Events || {
+          READY: "ready",
+          PLAY: "play",
+          PAUSE: "pause",
+          FINISH: "finish",
+          PLAY_PROGRESS: "playProgress",
+        };
+        w.bind(ev.READY, () => {
+          if (iframe !== scIframe) return;
+          scLoading = false;
+          applyGain();
+          w.getSounds((sounds) => {
+            if (iframe !== scIframe) return;
+            if (Array.isArray(sounds) && sounds.length) {
+              scTracks = sounds.map((s, i) => ({
+                title: formatScSound(s, i),
+                duration: s?.duration || 0,
+              }));
+            }
+            refreshScState();
+          });
+        });
+        w.bind(ev.PLAY, () => {
+          if (iframe !== scIframe) return;
+          scPlaying = true;
+          scLoading = false;
+          syncPlayState();
+          refreshScState();
+        });
+        w.bind(ev.PAUSE, () => {
+          if (iframe !== scIframe) return;
+          scPlaying = false;
+          syncPlayState();
+        });
+        w.bind(ev.PLAY_PROGRESS, (e) => {
+          if (iframe !== scIframe || prefs.tab !== "sc") return;
+          if (e && Number.isFinite(e.relativePosition)) setProgress(e.relativePosition);
+        });
+        w.bind(ev.FINISH, () => {
+          if (iframe !== scIframe) return;
+          scPlaying = false;
+          syncPlayState();
+          if (prefs.repeat === "one") {
+            try { w.seekTo(0); w.play(); } catch {}
+          } else if (prefs.shuffle && scTracks.length > 1) {
+            let next = scIndex;
+            while (next === scIndex) next = Math.floor(Math.random() * scTracks.length);
+            try { w.skip(next); w.play(); } catch {}
+          }
+          setTimeout(() => { if (iframe === scIframe) refreshScState(); }, 280);
+        });
+      } catch {
+        scLoading = false;
+        renderList();
+      }
+    });
+  };
+
+  const loadSoundCloud = (rawUrl) => {
+    const url = (rawUrl || "").trim();
+    if (!url || !isSoundCloudUrl(url)) {
+      elScErr.textContent = "Please paste a valid soundcloud.com track or playlist URL.";
+      elScErr.hidden = false;
+      return;
+    }
+    elScErr.hidden = true;
+    audio.pause();
+    scPrefs.url = url;
+    scPrefs.recents = [url, ...scPrefs.recents.filter((u) => u !== url)].slice(0, 5);
+    saveScPrefs();
+    renderScRecents();
+
+    scHiddenHost.innerHTML = "";
+    scIframe = document.createElement("iframe");
+    scIframe.allow = "autoplay";
+    scIframe.referrerPolicy = "origin";
+    scIframe.title = "SoundCloud audio engine";
+    scIframe.src = buildScEmbedUrl(url);
+    scHiddenHost.appendChild(scIframe);
+    bindScWidget(scIframe);
+  };
+
+  const syncTab = () => {
+    const tab = prefs.tab === "sc" ? "sc" : "local";
+    prefs.tab = tab;
+    root.querySelectorAll(".sm-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    elScBar.classList.toggle("active", tab === "sc");
+    elFolderBtn.style.display = tab === "sc" ? "none" : "";
+    setProgress(0);
+    if (tab === "sc") {
+      audio.pause();
+      if (scPrefs.url && !scIframe) {
+        loadSoundCloud(scPrefs.url);
+      } else {
+        renderList();
+      }
+    } else {
+      if (scWidget) {
+        try { scWidget.pause(); } catch {}
+      } else {
+        sendScCmd("pause");
+      }
+      scPlaying = false;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setProgress(audio.currentTime / audio.duration);
+      }
+      renderList();
+    }
+    syncPlayState();
+  };
+
   const revokeTracks = () => {
-    for (const t of tracks) {
+    for (const t of localTracks) {
       if (t.revoke && t.url) {
         try { URL.revokeObjectURL(t.url); } catch {}
       }
     }
   };
 
-  const renderList = () => {
-    if (!tracks.length) {
-      if (prefs.tab === "local") elTitle.textContent = "Music";
-      elList.innerHTML = `<div class="sm-empty">Click <code>+ Folder</code> to pick a local music folder<br>or drag &amp; drop audio files here.<br>Press <code>Ctrl+F</code> to search.</div>`;
-      return;
-    }
-    if (prefs.tab === "local") {
-      elTitle.textContent =
-        currentIndex >= 0 && tracks[currentIndex]
-          ? tracks[currentIndex].title
-          : `${tracks.length} track${tracks.length === 1 ? "" : "s"}`;
-    }
-    const q = searchQuery.trim().toLowerCase();
-    const matches = [];
-    for (let idx = 0; idx < tracks.length; idx++) {
-      const t = tracks[idx];
-      if (!q || t.title.toLowerCase().includes(q)) matches.push({ t, idx });
-    }
-    if (!matches.length) {
-      elList.innerHTML = `<div class="sm-empty">No songs matching <code>${escapeHtml(searchQuery.trim())}</code></div>`;
-      return;
-    }
-    elList.innerHTML = matches
-      .map(
-        ({ t, idx }) =>
-          `<div class="sm-track ${idx === currentIndex ? "current" : ""}" data-idx="${idx}">
-            <span class="sm-track-num">${idx + 1}</span>
-            <span class="sm-track-name">${escapeHtml(t.title)}</span>
-          </div>`
-      )
-      .join("");
-  };
-
-  const loadTrack = (idx, autoplay = true) => {
-    if (!tracks.length) return;
-    currentIndex = ((idx % tracks.length) + tracks.length) % tracks.length;
-    audio.src = tracks[currentIndex].url;
-    elSeek.value = 0;
-    elCur.textContent = "0:00";
-    elEnd.textContent = "0:00";
+  const loadLocalTrack = (idx, autoplay = true) => {
+    if (!localTracks.length) return;
+    localIndex = ((idx % localTracks.length) + localTracks.length) % localTracks.length;
+    audio.src = localTracks[localIndex].url;
+    setProgress(0);
     renderList();
     if (autoplay) {
-      sendScCmd("pause");
+      if (scWidget) {
+        try { scWidget.pause(); } catch {}
+      } else {
+        sendScCmd("pause");
+      }
+      scPlaying = false;
       ensureAudioGraph();
-      audio.play().catch((err) => console.warn("[STRADA Music] Play failed:", tracks[currentIndex]?.title, err));
+      audio.play().catch((err) => console.warn("[STRADA Music] Play failed:", localTracks[localIndex]?.title, err));
     }
   };
 
-  const nextTrack = (autoplay = true) => {
-    if (!tracks.length) return;
-    if (prefs.shuffle && tracks.length > 1) {
-      let next = currentIndex;
-      while (next === currentIndex) next = Math.floor(Math.random() * tracks.length);
-      loadTrack(next, autoplay);
+  const nextLocal = (autoplay = true) => {
+    if (!localTracks.length) return;
+    if (prefs.shuffle && localTracks.length > 1) {
+      let next = localIndex;
+      while (next === localIndex) next = Math.floor(Math.random() * localTracks.length);
+      loadLocalTrack(next, autoplay);
     } else {
-      loadTrack(currentIndex + 1, autoplay);
+      loadLocalTrack(localIndex + 1, autoplay);
     }
   };
 
-  const prevTrack = () => {
-    if (!tracks.length) return;
+  const prevLocal = () => {
+    if (!localTracks.length) return;
     if (audio.currentTime > 3) audio.currentTime = 0;
-    else loadTrack(currentIndex - 1, !audio.paused);
+    else loadLocalTrack(localIndex - 1, !audio.paused);
   };
 
   const blurOnAction = (el) => {
     if (el && typeof el.blur === "function") el.blur();
   };
+
+  elProgressLine.addEventListener("click", (e) => {
+    const rect = elProgressLine.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    if (prefs.tab === "sc") {
+      if (scWidget && scDuration > 0) {
+        try { scWidget.seekTo(ratio * scDuration); setProgress(ratio); } catch {}
+      }
+    } else if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = ratio * audio.duration;
+      setProgress(ratio);
+    }
+  });
 
   root.addEventListener("click", (e) => {
     const tabEl = e.target.closest(".sm-tab");
@@ -491,7 +568,17 @@
     }
     const trackEl = e.target.closest(".sm-track");
     if (trackEl) {
-      loadTrack(Number(trackEl.dataset.idx), true);
+      const idx = Number(trackEl.dataset.idx);
+      if (prefs.tab === "sc") {
+        scIndex = idx;
+        renderList();
+        if (scWidget) {
+          try { scWidget.skip(idx); scWidget.play(); } catch {}
+          setTimeout(refreshScState, 280);
+        }
+      } else {
+        loadLocalTrack(idx, true);
+      }
       return;
     }
     const actEl = e.target.closest("[data-act]");
@@ -519,27 +606,37 @@
         }
         return;
       }
-      if (!tracks.length) {
+      if (!localTracks.length) {
         elFolderInput.click();
         return;
       }
-      if (currentIndex < 0) loadTrack(0, true);
+      if (localIndex < 0) loadLocalTrack(0, true);
       else if (audio.paused) {
-        sendScCmd("pause");
+        if (scWidget) {
+          try { scWidget.pause(); } catch {}
+        } else {
+          sendScCmd("pause");
+        }
         ensureAudioGraph();
-        audio.play().catch((err) => console.warn("[STRADA Music] Play failed:", tracks[currentIndex]?.title, err));
+        audio.play().catch((err) => console.warn("[STRADA Music] Play failed:", localTracks[localIndex]?.title, err));
       } else {
         audio.pause();
       }
     } else if (act === "next") {
       if (prefs.tab === "sc") {
         if (scWidget) {
-          try { scWidget.next(); } catch { sendScCmd("next"); }
+          if (prefs.shuffle && scTracks.length > 1) {
+            let next = scIndex;
+            while (next === scIndex) next = Math.floor(Math.random() * scTracks.length);
+            try { scWidget.skip(next); scWidget.play(); } catch {}
+          } else {
+            try { scWidget.next(); } catch { sendScCmd("next"); }
+          }
         } else {
           sendScCmd("next");
         }
-        setTimeout(refreshScTrack, 350);
-      } else nextTrack(!audio.paused || currentIndex < 0);
+        setTimeout(refreshScState, 300);
+      } else nextLocal(!audio.paused || localIndex < 0);
     } else if (act === "prev") {
       if (prefs.tab === "sc") {
         if (scWidget) {
@@ -547,8 +644,8 @@
         } else {
           sendScCmd("prev");
         }
-        setTimeout(refreshScTrack, 350);
-      } else prevTrack();
+        setTimeout(refreshScState, 300);
+      } else prevLocal();
     } else if (act === "mute") {
       prefs.muted = !prefs.muted;
       savePrefs();
@@ -587,13 +684,9 @@
         root.classList.add("ready");
         if (!prefs.open) {
           prefs.open = true;
+          savePrefs();
           syncOpenState();
         }
-        if (prefs.tab !== "local") {
-          prefs.tab = "local";
-          syncTab();
-        }
-        savePrefs();
         requestAnimationFrame(() => {
           elSearch.focus();
           elSearch.select();
@@ -613,7 +706,17 @@
       e.preventDefault();
       const first = elList.querySelector(".sm-track");
       if (first) {
-        loadTrack(Number(first.dataset.idx), true);
+        const idx = Number(first.dataset.idx);
+        if (prefs.tab === "sc") {
+          scIndex = idx;
+          renderList();
+          if (scWidget) {
+            try { scWidget.skip(idx); scWidget.play(); } catch {}
+            setTimeout(refreshScState, 280);
+          }
+        } else {
+          loadLocalTrack(idx, true);
+        }
         elSearch.blur();
       }
     } else if (e.key === "Escape") {
@@ -638,40 +741,25 @@
   });
   elVol.addEventListener("change", () => blurOnAction(elVol));
 
-  elSeek.addEventListener("input", () => {
-    seeking = true;
-    if (Number.isFinite(audio.duration)) {
-      elCur.textContent = formatTime((Number(elSeek.value) / 1000) * audio.duration);
-    }
-  });
-  elSeek.addEventListener("change", () => {
-    if (Number.isFinite(audio.duration)) audio.currentTime = (Number(elSeek.value) / 1000) * audio.duration;
-    seeking = false;
-    blurOnAction(elSeek);
-  });
-
   audio.addEventListener("play", () => { errorStreak = 0; syncPlayState(); });
   audio.addEventListener("pause", syncPlayState);
   audio.addEventListener("error", () => {
     syncPlayState();
-    if (!tracks.length) return;
-    console.warn("[STRADA Music] Unsupported/failed track:", tracks[currentIndex]?.title, audio.error);
+    if (!localTracks.length) return;
+    console.warn("[STRADA Music] Unsupported/failed track:", localTracks[localIndex]?.title, audio.error);
     errorStreak++;
-    if (errorStreak < Math.min(tracks.length, 5)) nextTrack(true);
+    if (errorStreak < Math.min(localTracks.length, 5)) nextLocal(true);
     else elTitle.textContent = "Audio format unsupported";
   });
   audio.addEventListener("ended", () => {
     if (prefs.repeat === "one") {
       audio.currentTime = 0;
       audio.play().catch(() => {});
-    } else nextTrack(true);
+    } else nextLocal(true);
   });
-  audio.addEventListener("loadedmetadata", () => { elEnd.textContent = formatTime(audio.duration); });
   audio.addEventListener("timeupdate", () => {
-    if (seeking || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    elCur.textContent = formatTime(audio.currentTime);
-    elEnd.textContent = formatTime(audio.duration);
-    elSeek.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+    if (prefs.tab !== "local" || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    setProgress(audio.currentTime / audio.duration);
   });
 
   const filterAudioFiles = (fileList) =>
@@ -684,11 +772,11 @@
     if (!audioFiles.length) return;
     audio.pause();
     revokeTracks();
-    tracks = audioFiles.map((f) => ({ title: formatTitle(f.name), url: URL.createObjectURL(f), revoke: true }));
+    localTracks = audioFiles.map((f) => ({ title: formatTitle(f.name), url: URL.createObjectURL(f), revoke: true }));
     searchQuery = "";
     elSearch.value = "";
     errorStreak = 0;
-    loadTrack(0, true);
+    loadLocalTrack(0, true);
   };
 
   const appendLocalFiles = (fileList) => {
@@ -696,9 +784,9 @@
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
     );
     if (!audioFiles.length) return;
-    const startIdx = tracks.length;
-    for (const f of audioFiles) tracks.push({ title: formatTitle(f.name), url: URL.createObjectURL(f), revoke: true });
-    if (currentIndex < 0) loadTrack(startIdx, true);
+    const startIdx = localTracks.length;
+    for (const f of audioFiles) localTracks.push({ title: formatTitle(f.name), url: URL.createObjectURL(f), revoke: true });
+    if (localIndex < 0) loadLocalTrack(startIdx, true);
     else renderList();
   };
 
@@ -723,16 +811,16 @@
   fetch("./music/tracks.json", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : []))
     .then((list) => {
-      if (Array.isArray(list) && list.length && !tracks.length) {
-        tracks = list
+      if (Array.isArray(list) && list.length && !localTracks.length) {
+        localTracks = list
           .filter((item) => typeof item === "string" && item.trim())
           .map((file) => ({
             title: formatTitle(file),
             url: "./music/" + encodeURIComponent(file).replace(/%2F/g, "/"),
           }));
-        currentIndex = 0;
-        audio.src = tracks[0].url;
-        renderList();
+        localIndex = 0;
+        audio.src = localTracks[0].url;
+        if (prefs.tab === "local") renderList();
       }
     })
     .catch(() => {});
