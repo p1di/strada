@@ -27,9 +27,14 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(239, 244, 244, 0.24);
-  border-radius: 999px;
+  border-radius: 18px;
   box-shadow: 0 6px 24px rgba(6, 12, 18, 0.55);
-  transition: border-radius 0.22s ease, width 0.22s ease, background 0.2s ease;
+  transition:
+    border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
   overflow: hidden;
   width: min(320px, calc(100vw - 24px));
 }
@@ -91,6 +96,14 @@
   fill: currentColor;
 }
 
+#strada-music .ic-chev {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#strada-music.open .ic-chev {
+  transform: rotate(180deg);
+}
+
 #strada-music .sm-title-wrap {
   flex: 1;
   min-width: 0;
@@ -125,15 +138,58 @@
   color: #f4f4ed;
 }
 
+#strada-music .sm-drawer-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+#strada-music.open .sm-drawer-wrap {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
 #strada-music .sm-drawer {
-  display: none;
-  border-top: 1px solid rgba(239, 244, 244, 0.14);
-  padding: 10px 12px 12px;
+  overflow: hidden;
+  min-height: 0;
   font-size: 12px;
 }
 
-#strada-music.open .sm-drawer {
-  display: block;
+#strada-music .sm-drawer-inner {
+  border-top: 1px solid rgba(239, 244, 244, 0.14);
+  padding: 10px 12px 12px;
+}
+
+#strada-music .sm-search-row {
+  margin-bottom: 9px;
+}
+
+#strada-music .sm-search {
+  width: 100%;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(239, 244, 244, 0.18);
+  border-radius: 7px;
+  color: #f4f4ed;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 9px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+#strada-music .sm-search::placeholder {
+  color: rgba(244, 244, 237, 0.45);
+}
+
+#strada-music .sm-search:focus {
+  border-color: rgba(255, 209, 100, 0.55);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 #strada-music .sm-progress-row {
@@ -209,7 +265,8 @@
   padding: 4px 8px;
   border-radius: 6px;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 #strada-music .sm-add-btn:hover {
@@ -219,7 +276,7 @@
 }
 
 #strada-music .sm-list {
-  max-height: 168px;
+  max-height: 180px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -253,7 +310,7 @@
   font-variant-numeric: tabular-nums;
   font-size: 11px;
   opacity: 0.55;
-  width: 18px;
+  width: 20px;
   text-align: right;
   flex-shrink: 0;
 }
@@ -269,8 +326,8 @@
 #strada-music .sm-empty {
   padding: 12px 8px;
   text-align: center;
-  color: rgba(244, 244, 237, 0.6);
-  line-height: 1.45;
+  color: rgba(244, 244, 237, 0.62);
+  line-height: 1.5;
   font-size: 11.5px;
   border: 1px dashed rgba(239, 244, 244, 0.18);
   border-radius: 8px;
