@@ -205,12 +205,97 @@
   const elScRecents = root.querySelector(".sm-sc-recents");
   const elScHost = root.querySelector(".sm-sc-host");
   let scIframe = null;
+  let scWidget = null;
+  let scPlaying = false;
+  let scTrackTitle = "";
+  let scApiPromise = null;
+
+  const ensureScApi = () => {
+    if (window.SC?.Widget) return Promise.resolve(window.SC.Widget);
+    if (scApiPromise) return scApiPromise;
+    scApiPromise = new Promise((resolve) => {
+      const s = document.createElement("script");
+      s.src = "https://w.soundcloud.com/player/api.js";
+      s.async = true;
+      s.onload = () => resolve(window.SC?.Widget || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+    return scApiPromise;
+  };
 
   const sendScCmd = (method) => {
     if (!scIframe || !scIframe.contentWindow) return;
     try {
       scIframe.contentWindow.postMessage(JSON.stringify({ method }), "https://w.soundcloud.com");
     } catch {}
+  };
+
+  const updateBarTitle = () => {
+    if (prefs.tab === "sc") {
+      if (scTrackTitle) elTitle.textContent = scTrackTitle;
+      else if (scPrefs.url) elTitle.textContent = "SoundCloud · " + shortScLabel(scPrefs.url);
+      else elTitle.textContent = "SoundCloud";
+      return;
+    }
+    if (!tracks.length) elTitle.textContent = "Music";
+    else if (currentIndex >= 0 && tracks[currentIndex]) elTitle.textContent = tracks[currentIndex].title;
+    else elTitle.textContent = `${tracks.length} track${tracks.length === 1 ? "" : "s"}`;
+  };
+
+  const onScSound = (sound) => {
+    if (!sound || !sound.title) return;
+    const user = sound.user?.username?.trim() || "";
+    const title = sound.title.trim();
+    scTrackTitle = user && !title.toLowerCase().includes(user.toLowerCase()) ? `${title} — ${user}` : title;
+    updateBarTitle();
+  };
+
+  const refreshScTrack = () => {
+    if (!scWidget) return;
+    try {
+      scWidget.getCurrentSound(onScSound);
+      scWidget.isPaused((p) => {
+        scPlaying = !p;
+        syncPlayState();
+      });
+    } catch {}
+  };
+
+  const bindScWidget = (iframe) => {
+    scWidget = null;
+    scPlaying = false;
+    scTrackTitle = "";
+    syncPlayState();
+    ensureScApi().then((Widget) => {
+      if (!Widget || iframe !== scIframe) return;
+      try {
+        const w = Widget(iframe);
+        scWidget = w;
+        const ev = Widget.Events || { READY: "ready", PLAY: "play", PAUSE: "pause", FINISH: "finish" };
+        w.bind(ev.READY, () => {
+          if (iframe !== scIframe) return;
+          refreshScTrack();
+        });
+        w.bind(ev.PLAY, () => {
+          if (iframe !== scIframe) return;
+          scPlaying = true;
+          syncPlayState();
+          try { w.getCurrentSound(onScSound); } catch {}
+        });
+        w.bind(ev.PAUSE, () => {
+          if (iframe !== scIframe) return;
+          scPlaying = false;
+          syncPlayState();
+        });
+        w.bind(ev.FINISH, () => {
+          if (iframe !== scIframe) return;
+          scPlaying = false;
+          syncPlayState();
+          setTimeout(() => { if (iframe === scIframe) refreshScTrack(); }, 300);
+        });
+      } catch {}
+    });
   };
 
   const renderScRecents = () => {
@@ -252,7 +337,8 @@
     scIframe.title = "SoundCloud player";
     scIframe.src = buildScEmbedUrl(url);
     elScHost.appendChild(scIframe);
-    if (prefs.tab === "sc") elTitle.textContent = "SoundCloud · " + shortScLabel(url);
+    bindScWidget(scIframe);
+    updateBarTitle();
   };
 
   const syncTab = () => {
@@ -266,16 +352,24 @@
         loadSoundCloud(scPrefs.url);
       } else if (!scIframe) {
         elScHost.innerHTML = `<div class="sm-empty">Paste any <code>soundcloud.com</code> track, artist, or playlist link above and click <code>Load</code>.</div>`;
+      } else {
+        refreshScTrack();
       }
-      elTitle.textContent = scPrefs.url ? "SoundCloud · " + shortScLabel(scPrefs.url) : "SoundCloud";
+      updateBarTitle();
     } else {
-      sendScCmd("pause");
+      if (scWidget) {
+        try { scWidget.pause(); } catch {}
+      } else {
+        sendScCmd("pause");
+      }
+      scPlaying = false;
       renderList();
     }
+    syncPlayState();
   };
 
   const syncPlayState = () => {
-    const playing = !audio.paused && !audio.ended;
+    const playing = prefs.tab === "sc" ? scPlaying : !audio.paused && !audio.ended;
     root.classList.toggle("playing", playing);
     icPlay.style.display = playing ? "none" : "";
     icPause.style.display = playing ? "" : "none";
@@ -412,12 +506,17 @@
       loadSoundCloud(elScInput.value);
     } else if (act === "play") {
       if (prefs.tab === "sc") {
-        if (!prefs.open) {
+        if (!scIframe && !scPrefs.url) {
           prefs.open = true;
           savePrefs();
           syncOpenState();
+          return;
         }
-        sendScCmd("toggle");
+        if (scWidget) {
+          try { scWidget.toggle(); } catch { sendScCmd("toggle"); }
+        } else {
+          sendScCmd("toggle");
+        }
         return;
       }
       if (!tracks.length) {
@@ -433,11 +532,23 @@
         audio.pause();
       }
     } else if (act === "next") {
-      if (prefs.tab === "sc") sendScCmd("next");
-      else nextTrack(!audio.paused || currentIndex < 0);
+      if (prefs.tab === "sc") {
+        if (scWidget) {
+          try { scWidget.next(); } catch { sendScCmd("next"); }
+        } else {
+          sendScCmd("next");
+        }
+        setTimeout(refreshScTrack, 350);
+      } else nextTrack(!audio.paused || currentIndex < 0);
     } else if (act === "prev") {
-      if (prefs.tab === "sc") sendScCmd("prev");
-      else prevTrack();
+      if (prefs.tab === "sc") {
+        if (scWidget) {
+          try { scWidget.prev(); } catch { sendScCmd("prev"); }
+        } else {
+          sendScCmd("prev");
+        }
+        setTimeout(refreshScTrack, 350);
+      } else prevTrack();
     } else if (act === "mute") {
       prefs.muted = !prefs.muted;
       savePrefs();
