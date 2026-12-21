@@ -1,6 +1,6 @@
 (() => {
-  const PREFS_KEY = "strada-music-prefs";
-  const defaultPrefs = { volume: 0.55, muted: false, shuffle: false, repeat: "all", open: false };
+  const PREFS_KEY = "strada-music-prefs-v2";
+  const defaultPrefs = { volume: 1.4, muted: false, shuffle: false, repeat: "all", open: false };
   let prefs = { ...defaultPrefs };
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
@@ -15,7 +15,37 @@
 
   const audio = new Audio();
   audio.preload = "metadata";
-  audio.volume = prefs.muted ? 0 : prefs.volume;
+  audio.crossOrigin = "anonymous";
+
+  // Web Audio boost chain (allows >100% gain without clipping over loud engine SFX)
+  let audioCtx = null;
+  let gainNode = null;
+  const ensureAudioGraph = () => {
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      audioCtx = new Ctx();
+      const src = audioCtx.createMediaElementSource(audio);
+      gainNode = audioCtx.createGain();
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -3;
+      comp.knee.value = 12;
+      comp.ratio.value = 4;
+      src.connect(gainNode);
+      gainNode.connect(comp);
+      comp.connect(audioCtx.destination);
+      gainNode.gain.value = prefs.muted ? 0 : prefs.volume;
+      audio.volume = 1;
+    } catch {
+      audioCtx = null;
+      gainNode = null;
+    }
+  };
+  audio.volume = prefs.muted ? 0 : Math.min(1, prefs.volume);
 
   let tracks = []; // { title, url, revoke? }
   let currentIndex = -1;
@@ -73,7 +103,7 @@
             <svg class="ic-vol" viewBox="0 0 16 16"><path d="M2 6h3l4-3.5v11L5 10H2V6zm9.2-1.8l1.1-1.1A6.5 6.5 0 0 1 14 8a6.5 6.5 0 0 1-1.7 4.9l-1.1-1.1A5 5 0 0 0 12.5 8c0-1.5-.5-2.8-1.3-3.8z"/></svg>
             <svg class="ic-muted" viewBox="0 0 16 16" style="display:none"><path d="M2 6h3l4-3.5v11L5 10H2V6zm9.3.2L12.7 4.8 14 6.1 12.6 7.5 14 8.9l-1.3 1.3-1.4-1.4-1.4 1.4-1.3-1.3 1.4-1.4-1.4-1.4L10 4.8l1.3 1.4z"/></svg>
           </button>
-          <input class="sm-vol" type="range" min="0" max="1" step="0.02" value="${prefs.volume}" aria-label="Volume">
+          <input class="sm-vol" type="range" min="0" max="3" step="0.05" value="${prefs.volume}" aria-label="Volume">
           <div class="sm-spacer"></div>
           <button class="sm-btn ${prefs.shuffle ? "active" : ""}" data-act="shuffle" title="Shuffle" aria-label="Shuffle">
             <svg viewBox="0 0 16 16"><path d="M11 2h3v3h-1.5V3.6L9.9 6.2 8.8 5.1 11.4 2.5H11V2zM2 4h3.2l6.6 7.5H12.5V10H14v3h-3v-1.5h.4L4.8 4H2V4zm0 8h2.8l2-2.3 1.1 1.1-2.5 2.7H2V12z"/></svg>
@@ -115,7 +145,13 @@
     const isMuted = prefs.muted || prefs.volume === 0;
     icVol.style.display = isMuted ? "none" : "";
     icMuted.style.display = isMuted ? "" : "none";
-    audio.volume = prefs.muted ? 0 : prefs.volume;
+    const targetGain = prefs.muted ? 0 : prefs.volume;
+    if (gainNode) {
+      gainNode.gain.value = targetGain;
+      audio.volume = 1;
+    } else {
+      audio.volume = Math.min(1, targetGain);
+    }
   };
 
   const syncOpenState = () => {
@@ -145,6 +181,7 @@
       .join("");
   };
 
+  let errorStreak = 0;
   const loadTrack = (idx, autoplay = true) => {
     if (!tracks.length) return;
     currentIndex = ((idx % tracks.length) + tracks.length) % tracks.length;
@@ -154,7 +191,10 @@
     elEnd.textContent = "0:00";
     renderList();
     if (autoplay) {
-      audio.play().catch(() => {});
+      ensureAudioGraph();
+      audio.play().catch((err) => {
+        console.warn("[STRADA Music] Play failed:", tracks[currentIndex]?.title, err);
+      });
     }
   };
 
@@ -205,7 +245,10 @@
       if (currentIndex < 0) {
         loadTrack(0, true);
       } else if (audio.paused) {
-        audio.play().catch(() => {});
+        ensureAudioGraph();
+        audio.play().catch((err) => {
+          console.warn("[STRADA Music] Play failed:", tracks[currentIndex]?.title, err);
+        });
       } else {
         audio.pause();
       }
@@ -258,8 +301,22 @@
     blurOnAction(elSeek);
   });
 
-  audio.addEventListener("play", syncPlayState);
+  audio.addEventListener("play", () => {
+    errorStreak = 0;
+    syncPlayState();
+  });
   audio.addEventListener("pause", syncPlayState);
+  audio.addEventListener("error", () => {
+    syncPlayState();
+    if (!tracks.length) return;
+    console.warn("[STRADA Music] Unsupported/failed track:", tracks[currentIndex]?.title, audio.error);
+    errorStreak++;
+    if (errorStreak < Math.min(tracks.length, 5)) {
+      nextTrack(true);
+    } else {
+      elTitle.textContent = "Audio format unsupported";
+    }
+  });
   audio.addEventListener("ended", () => {
     if (prefs.repeat === "one") {
       audio.currentTime = 0;

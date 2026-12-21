@@ -1,10 +1,8 @@
-import http.server, json, os, socketserver, webbrowser
+import http.server, json, os, socketserver, urllib.parse, webbrowser
 
 PORT = 8090
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MUSIC_DIR = os.path.join(ROOT, "music")
-
-
 AUDIO_EXTS = (".mp3", ".opus", ".m4a", ".flac", ".ogg", ".wav")
 
 
@@ -18,6 +16,17 @@ def get_music_tracks():
 
 
 class OfflineHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".mp3": "audio/mpeg",
+        ".opus": "audio/ogg",
+        ".ogg": "audio/ogg",
+        ".m4a": "audio/mp4",
+        ".flac": "audio/flac",
+        ".wav": "audio/wav",
+        ".webp": "image/webp",
+    }
+
     def do_GET(self):
         clean = self.path.split("?", 1)[0].split("#", 1)[0]
         if clean == "/music/tracks.json":
@@ -33,13 +42,14 @@ class OfflineHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def translate_path(self, path):
-        clean = path.split("?", 1)[0].split("#", 1)[0]
+        clean = urllib.parse.unquote(path.split("?", 1)[0].split("#", 1)[0])
         if clean == "/":
             clean = "/index.html"
-        direct = os.path.join(ROOT, clean.lstrip("/").replace("/", os.sep))
+        rel = os.path.normpath(clean.lstrip("/")).lstrip("\\/")
+        direct = os.path.join(ROOT, rel)
         if os.path.exists(direct):
             return direct
-        root_fallback = os.path.join(ROOT, "_root", clean.lstrip("/").replace("/", os.sep))
+        root_fallback = os.path.join(ROOT, "_root", rel)
         if os.path.exists(root_fallback):
             return root_fallback
         return direct
