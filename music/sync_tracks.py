@@ -3,7 +3,7 @@ import os
 
 MUSIC_DIR = os.path.dirname(os.path.abspath(__file__))
 MANIFEST = os.path.join(MUSIC_DIR, "tracks.json")
-EXTS = (".mp3",)
+EXTS = (".mp3", ".opus", ".m4a", ".flac", ".ogg", ".wav")
 
 
 def scan_tracks():

@@ -5,12 +5,15 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 MUSIC_DIR = os.path.join(ROOT, "music")
 
 
+AUDIO_EXTS = (".mp3", ".opus", ".m4a", ".flac", ".ogg", ".wav")
+
+
 def get_music_tracks():
     if not os.path.isdir(MUSIC_DIR):
         return []
     return [
         f for f in sorted(os.listdir(MUSIC_DIR), key=str.casefold)
-        if os.path.isfile(os.path.join(MUSIC_DIR, f)) and f.lower().endswith(".mp3")
+        if os.path.isfile(os.path.join(MUSIC_DIR, f)) and f.lower().endswith(AUDIO_EXTS)
     ]
 
 

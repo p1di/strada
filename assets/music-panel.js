@@ -24,7 +24,7 @@
   const formatTitle = (name) =>
     name
       .replace(/^.*[\\/]/, "")
-      .replace(/\.mp3$/i, "")
+      .replace(/\.(mp3|opus|m4a|flac|ogg|wav)$/i, "")
       .replace(/[_]+/g, " ")
       .trim() || "Untitled";
 
@@ -82,7 +82,7 @@
             <svg viewBox="0 0 16 16"><path d="M11 2l3 2.5L11 7V5.2H4.5A1.5 1.5 0 0 0 3 6.7V9H1.5V6.7a3 3 0 0 1 3-3H11V2zm-6 12l-3-2.5L5 9v1.8h6.5a1.5 1.5 0 0 0 1.5-1.5V7h1.5v2.3a3 3 0 0 1-3 3H5V14z"/></svg>
           </button>
           <button class="sm-add-btn" data-act="pick" title="Load local MP3 files">+ MP3</button>
-          <input class="sm-file-input" type="file" accept=".mp3,audio/mpeg" multiple hidden>
+          <input class="sm-file-input" type="file" accept=".mp3,.opus,.m4a,.flac,.ogg,.wav,audio/*" multiple hidden>
         </div>
         <div class="sm-list"></div>
       </div>
@@ -279,7 +279,7 @@
   });
 
   const addLocalFiles = (fileList) => {
-    const mp3s = Array.from(fileList || []).filter((f) => /\.mp3$/i.test(f.name) || f.type === "audio/mpeg");
+    const mp3s = Array.from(fileList || []).filter((f) => /\.(mp3|opus|m4a|flac|ogg|wav)$/i.test(f.name) || f.type.startsWith("audio/"));
     if (!mp3s.length) return;
     const startIdx = tracks.length;
     for (const f of mp3s) {
