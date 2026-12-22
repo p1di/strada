@@ -28,41 +28,102 @@
   audio.preload = "metadata";
 
   let audioCtx = null;
+  let filterNode = null;
   let gainNode = null;
+  let menuMuffled = false;
+  let scVolScale = 1;
+  let scFadeRaf = 0;
+
+  const getUserVol = () => (prefs.muted ? 0 : Math.max(0, Math.min(1.5, Number(prefs.volume) || 0)));
+
   const applyGain = () => {
-    const target = prefs.muted ? 0 : Math.max(0, Math.min(1.5, Number(prefs.volume) || 0));
-    if (gainNode) {
-      gainNode.gain.value = target;
+    const userVol = getUserVol();
+    const target = userVol * (menuMuffled ? 0.72 : 1);
+    if (gainNode && audioCtx) {
+      const now = audioCtx.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(target, now);
       audio.volume = 1;
     } else {
       audio.volume = Math.min(1, target);
     }
     if (scWidget) {
-      try { scWidget.setVolume(prefs.muted ? 0 : Math.min(100, Math.round(target * 100))); } catch {}
+      try { scWidget.setVolume(prefs.muted ? 0 : Math.min(100, Math.round(userVol * scVolScale * 100))); } catch {}
     }
   };
+
+  const setMenuMuffle = (active) => {
+    const next = !!active;
+    if (next === menuMuffled) return;
+    menuMuffled = next;
+
+    // Local Web Audio low-pass feedback-killer fade (0.4s)
+    if (audioCtx && filterNode && gainNode) {
+      const now = audioCtx.currentTime;
+      const dur = 0.4;
+      const targetFreq = next ? 520 : 20000;
+      const targetGain = getUserVol() * (next ? 0.72 : 1);
+      const curFreq = Math.max(60, Math.min(20000, filterNode.frequency.value || (next ? 20000 : 520)));
+      const curGain = Math.max(0, gainNode.gain.value);
+
+      filterNode.frequency.cancelScheduledValues(now);
+      filterNode.frequency.setValueAtTime(curFreq, now);
+      filterNode.frequency.exponentialRampToValueAtTime(targetFreq, now + dur);
+
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(curGain, now);
+      gainNode.gain.linearRampToValueAtTime(targetGain, now + dur);
+    } else {
+      applyGain();
+    }
+
+    // SoundCloud smooth volume duck fade (0.4s)
+    cancelAnimationFrame(scFadeRaf);
+    const startScale = scVolScale;
+    const endScale = next ? 0.45 : 1;
+    const startTime = performance.now();
+    const stepSc = (t) => {
+      const p = Math.min(1, (t - startTime) / 400);
+      const ease = p * p * (3 - 2 * p);
+      scVolScale = startScale + (endScale - startScale) * ease;
+      if (scWidget) {
+        try {
+          const userVol = getUserVol();
+          scWidget.setVolume(prefs.muted ? 0 : Math.min(100, Math.round(userVol * scVolScale * 100)));
+        } catch {}
+      }
+      if (p < 1) scFadeRaf = requestAnimationFrame(stepSc);
+    };
+    scFadeRaf = requestAnimationFrame(stepSc);
+  };
+
   const ensureAudioGraph = () => {
     if (audioCtx) {
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      applyGain();
-      return;
-    }
-    if (prefs.volume <= 1) {
-      applyGain();
       return;
     }
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (!Ctx) {
+      applyGain();
+      return;
+    }
     try {
       audioCtx = new Ctx();
       const src = audioCtx.createMediaElementSource(audio);
+      filterNode = audioCtx.createBiquadFilter();
+      filterNode.type = "lowpass";
+      filterNode.Q.value = 0.7;
+      filterNode.frequency.value = menuMuffled ? 520 : 20000;
       gainNode = audioCtx.createGain();
-      src.connect(gainNode);
+      gainNode.gain.value = getUserVol() * (menuMuffled ? 0.72 : 1);
+      src.connect(filterNode);
+      filterNode.connect(gainNode);
       gainNode.connect(audioCtx.destination);
+      audio.volume = 1;
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      applyGain();
     } catch {
       audioCtx = null;
+      filterNode = null;
       gainNode = null;
       applyGain();
     }
@@ -841,5 +902,14 @@
     if (loadEl) obs.observe(loadEl, { attributes: true, attributeFilter: ["class"] });
     obs.observe(document.body, { childList: true });
     setTimeout(() => root.classList.add("ready"), 12000);
+  }
+
+  // Observe #overlay to trigger 0.4s feedback-killer muffle when entering/leaving menus
+  const overlayEl = document.getElementById("overlay");
+  if (overlayEl) {
+    const syncOverlayMuffle = () => setMenuMuffle(!overlayEl.hidden);
+    syncOverlayMuffle();
+    const menuObs = new MutationObserver(syncOverlayMuffle);
+    menuObs.observe(overlayEl, { attributes: true, attributeFilter: ["hidden", "class"] });
   }
 })();

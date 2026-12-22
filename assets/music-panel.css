@@ -476,3 +476,22 @@
   pointer-events: none;
   overflow: hidden;
 }
+
+/* Custom car colour picker swatch in Garage / Workshop */
+.swatch.customSwatch {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--color);
+}
+
+.swatch.customSwatch input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
