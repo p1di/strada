@@ -38,7 +38,8 @@ A 24 km alpine-to-coast 3D driving game running in the browser with custom WebGL
 - **In-Place Repair (`R`):** Repairs body, glass, lamps, tyres, engine, and brake fade silently without resetting speed or position.
 - **Invincible Mode** (**Settings → Driving**): Blocks body dents, glass cracks, tyre abrasion/blowouts, wrecks, crash camera, warning banners, and penalty toasts.
 - **No-Clip Traffic** (**Settings → Driving**): Phase through traffic and rival vehicles without colliding.
-- **Line Support** (**Settings → Driving**): 5 tiers — **`Off`**, **`Light`**, **`Medium`**, **`Extreme`**, and **`Auto`** (hold just `W` to drive cleanly with automatic curve steering, corner braking, handbrake/`Space` drifting on sharp bends, traffic lane avoidance, and edge cushion protection while still allowing manual steering).
+- **Line Support** (**Settings → Driving**): 5 tiers — **`Off`**, **`Light`**, **`Medium`**, **`Extreme`**, and **`Larp`** (high-speed `> 200 km/h` apex-hugging assist with stabilization, edge protection, and direct line through traffic when `No-clip traffic` is enabled, while still allowing manual steering).
+- **Midnight Driving Mode** (**Settings → View → Lighting**): Adds **`Midnight`** alongside `Journey`, `Afternoon`, and `Sunset` — very dark moonlit night sky with subtle stars and full-brightness car headlights and taillights.
 - **Steering Intensity** (**Settings → Driving**): **`Low`**, **`Medium`**, or **`High`** steering response.
 - **Frame Limit** (**Settings → Video**): **`60 FPS`**, **`30 FPS`**, **`Display`**, **`120 FPS`**, and **`Unlimited`**.
 - **Maximized Route Map (`M`):** Full 24 km high-DPI map with driven progress, tunnels, bridges, stages, live traffic, and **Full route / Follow car** toggle.
