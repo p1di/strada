@@ -1,0 +1,313 @@
+:root {
+  --strada-accent: #ffd164;
+}
+
+/* Telemetry, Boost, Combo, and Rewind HUD */
+#strada-extras {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  font-family: Bahnschrift, "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #f4f4ed;
+  font-variant-numeric: tabular-nums;
+}
+
+#strada-extras[hidden] {
+  display: none;
+}
+
+#strada-extras .sx-telemetry {
+  position: fixed;
+  right: max(env(safe-area-inset-right), 18px);
+  bottom: calc(max(env(safe-area-inset-bottom), 18px) + clamp(118px, min(18vw, 29vh), 210px));
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 7px 9px;
+  background: linear-gradient(180deg, rgba(16, 22, 27, 0.8), rgba(9, 13, 18, 0.88));
+  border: 1px solid rgba(239, 244, 244, 0.2);
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+#strada-extras.ready .sx-telemetry {
+  opacity: 1;
+}
+
+#strada-extras .sx-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 96px;
+}
+
+#strada-extras .sx-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: rgba(244, 244, 237, 0.68);
+}
+
+#strada-extras .sx-bar-row span {
+  width: 24px;
+  flex-shrink: 0;
+}
+
+#strada-extras .sx-track {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+#strada-extras .sx-fill {
+  height: 100%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+#strada-extras .sx-fill.thr {
+  background: #6ef0b4;
+}
+
+#strada-extras .sx-fill.brk {
+  background: #ff5a43;
+}
+
+#strada-extras .sx-fill.nos {
+  background: var(--strada-accent);
+  box-shadow: 0 0 6px var(--strada-accent);
+}
+
+#strada-extras .sx-gbox {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(239, 244, 244, 0.24);
+  background: rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+}
+
+#strada-extras .sx-gbox::before,
+#strada-extras .sx-gbox::after {
+  content: "";
+  position: absolute;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+#strada-extras .sx-gbox::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+#strada-extras .sx-gbox::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+#strada-extras .sx-gdot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  background: var(--strada-accent);
+  box-shadow: 0 0 5px var(--strada-accent);
+}
+
+/* Drift & Near-Miss Combo Pill */
+#strada-extras .sx-combo {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px;
+  background: linear-gradient(180deg, rgba(16, 22, 27, 0.88), rgba(9, 13, 18, 0.92));
+  border: 1px solid rgba(239, 244, 244, 0.22);
+  border-left: 2px solid var(--strada-accent);
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#strada-extras .sx-combo.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#strada-extras .sx-combo-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 237, 0.78);
+}
+
+#strada-extras .sx-combo-score {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fffcf2;
+}
+
+#strada-extras .sx-combo-mult {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--strada-accent);
+}
+
+/* Rewind Indicator */
+#strada-extras .sx-rewind {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--strada-accent);
+  background: rgba(9, 13, 18, 0.86);
+  border: 1px solid var(--strada-accent);
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+#strada-extras .sx-rewind.show {
+  opacity: 1;
+}
+
+/* Workshop Customizer Block (Headlights, Rims, Calipers, Licence Plate) */
+.swExtras {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgba(12, 18, 24, 0.65);
+  border: 1px solid rgba(239, 244, 244, 0.18);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.swExtraRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: rgba(244, 244, 237, 0.85);
+}
+
+.swExtraBtns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swMini {
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 2px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.swPick {
+  position: relative;
+  width: 22px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 2px;
+  background: var(--c, #fff);
+  overflow: hidden;
+  cursor: pointer;
+  display: inline-block;
+}
+
+.swPick input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+
+.swReset {
+  appearance: none;
+  border: 1px solid rgba(239, 244, 244, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(244, 244, 237, 0.85);
+  font: inherit;
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.swReset:hover {
+  border-color: var(--strada-accent);
+  color: var(--strada-accent);
+}
+
+.swPlateInput {
+  width: 112px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(239, 244, 244, 0.28);
+  border-radius: 2px;
+  color: #fffcf2;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 6px;
+  outline: none;
+}
+
+.swPlateInput:focus {
+  border-color: var(--strada-accent);
+}
+
+/* Override accent colours across music panel & maximized map */
+#strada-music .sm-btn.active,
+#strada-music .sm-btn.sm-play,
+#strada-music .sm-tab.active,
+#strada-music .sm-track.current,
+#strada-music .sm-empty code,
+#strada-music .sm-add-btn:hover,
+#strada-map-max .mm-btn:hover,
+#strada-map-max .mm-btn.active {
+  color: var(--strada-accent);
+}
+
+#strada-music.playing .sm-dot,
+#strada-music .sm-progress-fill,
+#strada-music input[type="range"]::-webkit-slider-thumb,
+#strada-music input[type="range"]::-moz-range-thumb {
+  background: var(--strada-accent);
+}
+
+#strada-music .sm-tab.active {
+  box-shadow: inset 0 -2px 0 var(--strada-accent);
+}
+
+#strada-music .sm-track.current {
+  border-left-color: var(--strada-accent);
+}

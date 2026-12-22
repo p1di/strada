@@ -3,8 +3,10 @@
   let open = false;
   let zoomMode = "full"; // "full" | "follow"
   let rafId = 0;
-  let routePoints = null; // sampled [{d, x, z}]
+  let routePoints = null;
   let bounds = null;
+  let lastToScreen = null;
+  let hoverTarget = null; // { d, sx, sy }
 
   const overlay = document.createElement("div");
   overlay.id = "strada-map-max";
@@ -25,11 +27,12 @@
       <div class="mm-body">
         <canvas></canvas>
         <div class="mm-legend">
-          <span><i class="mm-dot" style="background:#ffd164"></i>You</span>
+          <span><i class="mm-dot" style="background:var(--strada-accent,#ffd164)"></i>You</span>
           <span><i class="mm-dot" style="background:#d9e2e6"></i>Traffic</span>
           <span><i class="mm-dot" style="background:#7fb8d8"></i>Tunnel</span>
           <span><i class="mm-dot" style="background:#e8a85c"></i>Bridge</span>
           <span><i class="mm-dot" style="background:#9ef0d0"></i>Stage</span>
+          <span style="opacity:0.9">Click route to teleport</span>
         </div>
       </div>
     </div>
@@ -45,8 +48,7 @@
     const { roadToWorld, roadLength } = mapApi;
     const pts = [];
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    const step = 40;
-    for (let d = 0; d <= roadLength; d += step) {
+    for (let d = 0; d <= roadLength; d += 35) {
       const p = roadToWorld(d, 0);
       pts.push({ d, x: p.x, z: p.z });
       if (p.x < minX) minX = p.x;
@@ -79,12 +81,8 @@
     return name;
   }
 
-  function inAnyRange(d, ranges) {
-    if (!ranges) return false;
-    for (let i = 0; i < ranges.length; i++) {
-      if (d >= ranges[i][0] && d <= ranges[i][1]) return true;
-    }
-    return false;
+  function getAccent() {
+    return getComputedStyle(document.documentElement).getPropertyValue("--strada-accent").trim() || "#ffd164";
   }
 
   function draw() {
@@ -92,6 +90,7 @@
     buildRouteCache();
     const { w, h, dpr } = resizeCanvas();
     const { state, app, roadToWorld, roadHeading, roadLength, stages, endName, tunnels, bridges } = mapApi;
+    const accent = getAccent();
     const imperial = !!app.prefs?.imperial;
     const distScale = imperial ? 0.000621371 : 0.001;
     const unit = imperial ? "mi" : "km";
@@ -100,7 +99,6 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle background grid
     ctx.strokeStyle = "rgba(255,255,255,0.045)";
     ctx.lineWidth = 1;
     const grid = 48;
@@ -112,7 +110,7 @@
     const playerPos = roadToWorld(state.d, state.l);
     let toScreen;
     if (zoomMode === "follow") {
-      const scale = 0.28; // px per meter (~1800m across)
+      const scale = 0.28;
       toScreen = (wx, wz) => [w * 0.5 + (wx - playerPos.x) * scale, h * 0.5 + (wz - playerPos.z) * scale];
     } else {
       const pad = 48;
@@ -123,8 +121,8 @@
       const cz = (bounds.minZ + bounds.maxZ) * 0.5;
       toScreen = (wx, wz) => [w * 0.5 + (wx - cx) * scale, h * 0.5 + (wz - cz) * scale];
     }
+    lastToScreen = toScreen;
 
-    // Main route outline & core
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.beginPath();
@@ -140,7 +138,6 @@
     ctx.lineWidth = zoomMode === "follow" ? 5.5 : 3;
     ctx.stroke();
 
-    // Tunnels & bridges overlays
     const drawRanges = (ranges, color) => {
       if (!ranges) return;
       ctx.strokeStyle = color;
@@ -162,7 +159,7 @@
     drawRanges(tunnels, "#7fb8d8");
     drawRanges(bridges, "#e8a85c");
 
-    // Driven progress highlight in gold
+    // Progress highlight
     ctx.beginPath();
     let started = false;
     for (let i = 0; i < routePoints.length; i++) {
@@ -174,11 +171,11 @@
     }
     const [ppx, ppy] = toScreen(playerPos.x, playerPos.z);
     if (started) ctx.lineTo(ppx, ppy);
-    ctx.strokeStyle = "#ffd164";
+    ctx.strokeStyle = accent;
     ctx.lineWidth = zoomMode === "follow" ? 4.5 : 2.8;
     ctx.stroke();
 
-    // Stage markers & labels
+    // Stage markers
     ctx.font = "500 11px Bahnschrift, Segoe UI, sans-serif";
     ctx.textBaseline = "middle";
     const markers = [...(stages || []).map((s) => ({ name: s.name, d: s.start })), { name: endName || "Finish", d: roadLength }];
@@ -186,7 +183,7 @@
       const p = roadToWorld(m.d, 0);
       const [sx, sy] = toScreen(p.x, p.z);
       if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) continue;
-      ctx.fillStyle = m.d === roadLength ? "#ffd164" : "#9ef0d0";
+      ctx.fillStyle = m.d === roadLength ? accent : "#9ef0d0";
       ctx.beginPath();
       ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
       ctx.fill();
@@ -211,6 +208,31 @@
       ctx.fill();
     }
 
+    // Teleport hover reticle
+    if (hoverTarget) {
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(hoverTarget.sx, hoverTarget.sy, 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const lbl = `Click to teleport · ${currentStageName(hoverTarget.d)} (${(hoverTarget.d * distScale).toFixed(1)} ${unit})`;
+      ctx.font = "500 11px Bahnschrift, Segoe UI, sans-serif";
+      const tw = ctx.measureText(lbl).width + 14;
+      const bx = Math.min(w - tw - 10, Math.max(10, hoverTarget.sx + 14));
+      const by = Math.max(24, hoverTarget.sy - 14);
+      ctx.fillStyle = "rgba(9, 13, 18, 0.9)";
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1;
+      ctx.fillRect(bx, by - 11, tw, 22);
+      ctx.strokeRect(bx, by - 11, tw, 22);
+      ctx.fillStyle = "#fffcf2";
+      ctx.fillText(lbl, bx + 7, by);
+      ctx.restore();
+    }
+
     // Player heading arrow
     const hd = roadHeading(state.d) + (state.yaw || 0);
     const fx = Math.sin(hd), fz = -Math.cos(hd);
@@ -218,12 +240,11 @@
     ctx.save();
     ctx.translate(ppx, ppy);
     ctx.rotate(angle);
-    // Soft glow
-    ctx.fillStyle = "rgba(255, 209, 100, 0.25)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
     ctx.beginPath();
     ctx.arc(0, 0, 12, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#ffd164";
+    ctx.fillStyle = accent;
     ctx.strokeStyle = "#0b0f13";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -239,19 +260,63 @@
     rafId = requestAnimationFrame(draw);
   }
 
+  function findNearestRoutePoint(clientX, clientY) {
+    if (!routePoints || !lastToScreen) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    let best = null;
+    let bestDist = 28;
+    for (let i = 0; i < routePoints.length; i++) {
+      const pt = routePoints[i];
+      const [sx, sy] = lastToScreen(pt.x, pt.z);
+      const dist = Math.hypot(sx - mx, sy - my);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = { d: pt.d, sx, sy };
+      }
+    }
+    return best;
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!open) return;
+    hoverTarget = findNearestRoutePoint(e.clientX, e.clientY);
+    canvas.style.cursor = hoverTarget ? "pointer" : "default";
+  });
+  canvas.addEventListener("pointerleave", () => {
+    hoverTarget = null;
+    canvas.style.cursor = "default";
+  });
+  canvas.addEventListener("click", (e) => {
+    if (!open || !mapApi) return;
+    const target = findNearestRoutePoint(e.clientX, e.clientY);
+    if (!target) return;
+    const { state, game, app } = mapApi;
+    state.d = Math.max(0, Math.min(mapApi.roadLength - 8, target.d));
+    state.l = 1.75;
+    state.yaw = 0;
+    state.sideVel = 0;
+    state.rot = 0;
+    state.lat = 0;
+    state.vel = Math.min(state.vel || 0, 22);
+    state.hitTimer = 0;
+    state.updateTraffic?.(0);
+    game.force = true;
+    app.invalidate?.();
+    setOpen(false);
+  });
+
   function setOpen(next) {
     if (!mapApi) return;
     open = !!next;
+    hoverTarget = null;
     overlay.classList.toggle("open", open);
     cancelAnimationFrame(rafId);
-    if (open) {
-      draw();
-    }
+    if (open) draw();
   }
 
-  function toggle() {
-    setOpen(!open);
-  }
+  function toggle() { setOpen(!open); }
 
   window.__stradaMapMax = { toggle, open: () => setOpen(true), close: () => setOpen(false), isOpen: () => open };
 
@@ -268,7 +333,6 @@
     }
   });
 
-  // Allow closing with M or Esc even when map overlay is open
   window.addEventListener("keydown", (e) => {
     if (!open) return;
     if (e.target?.closest?.("input,textarea,select,[contenteditable]")) return;
@@ -281,7 +345,6 @@
 
   window.addEventListener("resize", () => { if (open) resizeCanvas(); });
 
-  // Clicking the bottom-left minimap also opens the maximized map
   document.addEventListener("click", (e) => {
     if (e.target.closest?.(".navigator") && mapApi && !mapApi.app.menu.page) {
       e.stopPropagation();
