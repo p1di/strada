@@ -37,8 +37,28 @@
   let menuMuffled = false;
   let scVolScale = 1;
   let scFadeRaf = 0;
+  let lastScDuck = 1;
 
   const getUserVol = () => (prefs.muted ? 0 : Math.max(0, Math.min(1.5, Number(prefs.volume) || 0)));
+
+  const computeScVolume = (userVol) => {
+    if (prefs.muted || userVol <= 0) return 0;
+    const base = Math.min(100, userVol * 155 * speedBoostScale);
+    return Math.max(0, Math.min(100, Math.round(base * scVolScale)));
+  };
+
+  const syncScGameDuck = () => {
+    const audioEngine = window.__stradaMap?.app?.audio;
+    if (!audioEngine || typeof audioEngine.setScDuck !== "function") return;
+    const userVol = getUserVol();
+    const active = prefs.tab === "sc" && scPlaying && !prefs.muted && userVol > 0.01;
+    const effVol = userVol * speedBoostScale;
+    const target = active ? Math.max(0.25, Math.min(1, 1 - effVol * 0.58)) : 1;
+    if (Math.abs(target - lastScDuck) > 0.005) {
+      lastScDuck = target;
+      audioEngine.setScDuck(target);
+    }
+  };
 
   const applyGain = () => {
     const userVol = getUserVol();
@@ -52,8 +72,9 @@
       audio.volume = Math.min(1, target);
     }
     if (scWidget) {
-      try { scWidget.setVolume(prefs.muted ? 0 : Math.min(100, Math.round(userVol * speedBoostScale * scVolScale * 100))); } catch {}
+      try { scWidget.setVolume(computeScVolume(userVol)); } catch {}
     }
+    syncScGameDuck();
   };
 
   const setMenuMuffle = (active) => {
@@ -66,7 +87,7 @@
       const now = audioCtx.currentTime;
       const dur = 0.4;
       const targetFreq = next ? 520 : 20000;
-      const targetGain = getUserVol() * (next ? 0.72 : 1);
+      const targetGain = getUserVol() * speedBoostScale * (next ? 0.72 : 1);
       const curFreq = Math.max(60, Math.min(20000, filterNode.frequency.value || (next ? 20000 : 520)));
       const curGain = Math.max(0, gainNode.gain.value);
 
@@ -92,8 +113,7 @@
       scVolScale = startScale + (endScale - startScale) * ease;
       if (scWidget) {
         try {
-          const userVol = getUserVol();
-          scWidget.setVolume(prefs.muted ? 0 : Math.min(100, Math.round(userVol * scVolScale * 100)));
+          scWidget.setVolume(computeScVolume(getUserVol()));
         } catch {}
       }
       if (p < 1) scFadeRaf = requestAnimationFrame(stepSc);
@@ -119,7 +139,7 @@
       filterNode.Q.value = 0.7;
       filterNode.frequency.value = menuMuffled ? 520 : 20000;
       gainNode = audioCtx.createGain();
-      gainNode.gain.value = getUserVol() * (menuMuffled ? 0.72 : 1);
+      gainNode.gain.value = getUserVol() * speedBoostScale * (menuMuffled ? 0.72 : 1);
       analyserNode = audioCtx.createAnalyser();
       analyserNode.fftSize = 64;
       analyserNode.smoothingTimeConstant = 0.72;
@@ -139,7 +159,7 @@
       filterNode.connect(gainNode);
       gainNode.connect(analyserNode);
       analyserNode.connect(audioCtx.destination);
-      filterNode.connect(delay);
+      gainNode.connect(delay);
       delay.connect(echoLp);
       echoLp.connect(feedback);
       feedback.connect(delay);
@@ -390,6 +410,7 @@
     root.classList.toggle("playing", playing);
     icPlay.style.display = playing ? "none" : "";
     icPause.style.display = playing ? "" : "none";
+    syncScGameDuck();
   };
 
   const syncMuteState = () => {
@@ -947,6 +968,7 @@
     const menuObs = new MutationObserver(syncOverlayMuffle);
     menuObs.observe(overlayEl, { attributes: true, attributeFilter: ["hidden", "class"] });
   }
+  window.addEventListener("strada-map-ready", syncScGameDuck);
 
   // Driving media hotkeys: [ prev, ] next, \ play/pause
   window.addEventListener("keydown", (e) => {

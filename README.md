@@ -66,7 +66,7 @@ A 24 km alpine-to-coast 3D driving game running in the browser with custom WebGL
 - **Rectangular Music Panel:**
   - Crisp HUD styling with a clean **2 px bottom progress line** (click to seek) and subtle **audio visualizer**.
   - **Local Folder:** Load `.mp3`, `.opus`, `.m4a`, `.flac`, `.ogg`, or `.wav` files directly from your device (or drag & drop).
-  - **SoundCloud:** Paste any `soundcloud.com` track or playlist URL; tracks are extracted from a hidden off-screen Widget embed into the native track list.
+  - **SoundCloud:** Paste any `soundcloud.com` track or playlist URL; tracks are extracted from a hidden off-screen Widget embed into the native track list, with automatic loudness matching (full widget gain + smooth engine SFX ducking while playing).
   - **0.4 s Menu Feedback-Killer:** Automatically low-pass filters (`520 Hz`) and ducks music smoothly when entering/leaving Pause, Settings, or Garage.
   - **Tunnel Echo:** Adds subtle cave delay/reverb to local music automatically inside mountain tunnels.
   - **Speed-Adaptive Volume (`Auto`):** Gently boosts volume up to `+18%` between `60–240 km/h`.
