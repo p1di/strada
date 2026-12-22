@@ -1,7 +1,7 @@
 (() => {
   const PREFS_KEY = "strada-music-prefs-v3";
   const SC_KEY = "strada-sc-prefs-v1";
-  const defaultPrefs = { volume: 0.85, muted: false, shuffle: false, repeat: "all", open: false, tab: "local", speedVol: false };
+  const defaultPrefs = { volume: 0.85, muted: false, shuffle: false, repeat: "all", open: false, tab: "local" };
   let prefs = { ...defaultPrefs };
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
@@ -30,10 +30,8 @@
   let audioCtx = null;
   let filterNode = null;
   let gainNode = null;
-  let analyserNode = null;
   let tunnelWetGain = null;
   let tunnelActive = false;
-  let speedBoostScale = 1;
   let menuMuffled = false;
   let scVolScale = 1;
   let scFadeRaf = 0;
@@ -43,7 +41,7 @@
 
   const computeScVolume = (userVol) => {
     if (prefs.muted || userVol <= 0) return 0;
-    const base = Math.min(100, userVol * 155 * speedBoostScale);
+    const base = Math.min(100, userVol * 155);
     return Math.max(0, Math.min(100, Math.round(base * scVolScale)));
   };
 
@@ -52,8 +50,7 @@
     if (!audioEngine || typeof audioEngine.setScDuck !== "function") return;
     const userVol = getUserVol();
     const active = prefs.tab === "sc" && scPlaying && !prefs.muted && userVol > 0.01;
-    const effVol = userVol * speedBoostScale;
-    const target = active ? Math.max(0.25, Math.min(1, 1 - effVol * 0.58)) : 1;
+    const target = active ? Math.max(0.25, Math.min(1, 1 - userVol * 0.58)) : 1;
     if (Math.abs(target - lastScDuck) > 0.005) {
       lastScDuck = target;
       audioEngine.setScDuck(target);
@@ -62,7 +59,7 @@
 
   const applyGain = () => {
     const userVol = getUserVol();
-    const target = userVol * speedBoostScale * (menuMuffled ? 0.72 : 1);
+    const target = userVol * (menuMuffled ? 0.72 : 1);
     if (gainNode && audioCtx) {
       const now = audioCtx.currentTime;
       gainNode.gain.cancelScheduledValues(now);
@@ -87,7 +84,7 @@
       const now = audioCtx.currentTime;
       const dur = 0.4;
       const targetFreq = next ? 520 : 20000;
-      const targetGain = getUserVol() * speedBoostScale * (next ? 0.72 : 1);
+      const targetGain = getUserVol() * (next ? 0.72 : 1);
       const curFreq = Math.max(60, Math.min(20000, filterNode.frequency.value || (next ? 20000 : 520)));
       const curGain = Math.max(0, gainNode.gain.value);
 
@@ -139,10 +136,7 @@
       filterNode.Q.value = 0.7;
       filterNode.frequency.value = menuMuffled ? 520 : 20000;
       gainNode = audioCtx.createGain();
-      gainNode.gain.value = getUserVol() * speedBoostScale * (menuMuffled ? 0.72 : 1);
-      analyserNode = audioCtx.createAnalyser();
-      analyserNode.fftSize = 64;
-      analyserNode.smoothingTimeConstant = 0.72;
+      gainNode.gain.value = getUserVol() * (menuMuffled ? 0.72 : 1);
 
       // Parallel tunnel echo delay branch
       const delay = audioCtx.createDelay(0.5);
@@ -157,8 +151,7 @@
 
       src.connect(filterNode);
       filterNode.connect(gainNode);
-      gainNode.connect(analyserNode);
-      analyserNode.connect(audioCtx.destination);
+      gainNode.connect(audioCtx.destination);
       gainNode.connect(delay);
       delay.connect(echoLp);
       echoLp.connect(feedback);
@@ -172,7 +165,6 @@
       audioCtx = null;
       filterNode = null;
       gainNode = null;
-      analyserNode = null;
       tunnelWetGain = null;
       applyGain();
     }
@@ -316,7 +308,6 @@
               <button class="sm-btn ${prefs.repeat === "one" ? "active" : ""}" data-act="repeat" title="${prefs.repeat === "one" ? "Repeat: One" : "Repeat: All"}" aria-label="Repeat mode">
                 <svg viewBox="0 0 16 16"><path d="M11 2l3 2.5L11 7V5.2H4.5A1.5 1.5 0 0 0 3 6.7V9H1.5V6.7a3 3 0 0 1 3-3H11V2zm-6 12l-3-2.5L5 9v1.8h6.5a1.5 1.5 0 0 0 1.5-1.5V7h1.5v2.3a3 3 0 0 1-3 3H5V14z"/></svg>
               </button>
-              <button class="sm-add-btn sm-speedvol-btn ${prefs.speedVol ? "active" : ""}" data-act="speedvol" title="Speed-adaptive volume (+18% at highway speed)">Auto</button>
               <button class="sm-add-btn sm-folder-btn" data-act="folder" title="Choose a local music folder">+ Folder</button>
               <input class="sm-folder-input" type="file" webkitdirectory multiple accept=".mp3,.opus,.m4a,.flac,.ogg,.wav,audio/*" hidden>
             </div>
@@ -324,7 +315,7 @@
           </div>
         </div>
       </div>
-      <div class="sm-progress-line" title="Click to seek"><div class="sm-progress-fill"></div><canvas class="sm-viz" width="368" height="6"></canvas></div>
+      <div class="sm-progress-line" title="Click to seek"><div class="sm-progress-fill"></div></div>
     </div>
   `;
 
@@ -771,11 +762,6 @@
       actEl.classList.toggle("active", prefs.repeat === "one");
       actEl.title = prefs.repeat === "one" ? "Repeat: One" : "Repeat: All";
       savePrefs();
-    } else if (act === "speedvol") {
-      prefs.speedVol = !prefs.speedVol;
-      actEl.classList.toggle("active", prefs.speedVol);
-      if (!prefs.speedVol) { speedBoostScale = 1; applyGain(); }
-      savePrefs();
     } else if (act === "folder") {
       elFolderInput.click();
     }
@@ -986,17 +972,10 @@
     }
   });
 
-  // Tunnel echo + speed-adaptive volume + bottom micro-visualizer loop
-  const elViz = root.querySelector(".sm-viz");
-  const vizCtx = elViz?.getContext("2d");
-  const vizBins = new Uint8Array(32);
-  let lastSpeedVolTick = 0;
-
-  const audioLoop = (now) => {
+  // Tunnel echo loop (local Web Audio)
+  const audioLoop = () => {
     requestAnimationFrame(audioLoop);
     const mapApi = window.__stradaMap;
-
-    // 1. Tunnel echo wet gain smooth ramp (0.35s)
     if (tunnelWetGain && audioCtx && mapApi?.game?.u?.under) {
       const inTunnel = mapApi.game.u.under.value > 0.1;
       if (inTunnel !== tunnelActive) {
@@ -1005,36 +984,6 @@
         tunnelWetGain.gain.cancelScheduledValues(t);
         tunnelWetGain.gain.setValueAtTime(tunnelWetGain.gain.value, t);
         tunnelWetGain.gain.linearRampToValueAtTime(inTunnel ? 0.36 : 0, t + 0.35);
-      }
-    }
-
-    // 2. Speed-adaptive volume (+0% at <=60 km/h to +18% at >=240 km/h)
-    if (prefs.speedVol && mapApi?.state && now - lastSpeedVolTick > 140) {
-      lastSpeedVolTick = now;
-      const kmh = Math.abs(mapApi.state.vel || 0) * 3.6;
-      const ratio = Math.max(0, Math.min(1, (kmh - 60) / 180));
-      const targetScale = 1 + ratio * 0.18;
-      if (Math.abs(targetScale - speedBoostScale) > 0.01) {
-        speedBoostScale = targetScale;
-        if (!menuMuffled) applyGain();
-      }
-    }
-
-    // 3. Subtle bottom-line audio visualizer (local audio Web Audio analyser)
-    if (vizCtx && elViz) {
-      const w = elViz.width, h = elViz.height;
-      vizCtx.clearRect(0, 0, w, h);
-      if (analyserNode && prefs.tab === "local" && !audio.paused && !audio.ended) {
-        analyserNode.getByteFrequencyData(vizBins);
-        const accent = getComputedStyle(document.documentElement).getPropertyValue("--strada-accent").trim() || "#ffd164";
-        vizCtx.fillStyle = accent;
-        const bars = 28;
-        const bw = w / bars;
-        for (let i = 0; i < bars; i++) {
-          const v = (vizBins[i] || 0) / 255;
-          const bh = Math.max(0, v * h);
-          if (bh > 0.4) vizCtx.fillRect(i * bw + 1, h - bh, bw - 2, bh);
-        }
       }
     }
   };

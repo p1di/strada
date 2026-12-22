@@ -2,7 +2,7 @@
   --strada-accent: #ffd164;
 }
 
-/* Telemetry, Boost, Combo, and Rewind HUD */
+/* Telemetry, Boost, and Rewind HUD */
 #strada-extras {
   position: fixed;
   inset: 0;
@@ -125,48 +125,6 @@
   box-shadow: 0 0 5px var(--strada-accent);
 }
 
-/* Drift & Near-Miss Combo Pill */
-#strada-extras .sx-combo {
-  position: fixed;
-  top: 66px;
-  left: 50%;
-  transform: translateX(-50%) translateY(-6px);
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 5px 12px;
-  background: linear-gradient(180deg, rgba(16, 22, 27, 0.88), rgba(9, 13, 18, 0.92));
-  border: 1px solid rgba(239, 244, 244, 0.22);
-  border-left: 2px solid var(--strada-accent);
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-
-#strada-extras .sx-combo.show {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-
-#strada-extras .sx-combo-label {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(244, 244, 237, 0.78);
-}
-
-#strada-extras .sx-combo-score {
-  font-size: 17px;
-  font-weight: 700;
-  color: #fffcf2;
-}
-
-#strada-extras .sx-combo-mult {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--strada-accent);
-}
-
 /* Rewind Indicator */
 #strada-extras .sx-rewind {
   position: fixed;
@@ -190,7 +148,7 @@
   opacity: 1;
 }
 
-/* Workshop Customizer Block (Headlights, Rims, Calipers, Licence Plate) */
+/* Workshop Customizer Block (Headlights, Rims, Calipers) */
 .swExtras {
   margin-top: 10px;
   padding: 10px 12px;
@@ -266,48 +224,119 @@
   color: var(--strada-accent);
 }
 
-.swPlateInput {
-  width: 112px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(239, 244, 244, 0.28);
-  border-radius: 2px;
-  color: #fffcf2;
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 3px 6px;
-  outline: none;
+/* Instant HUD accent overrides across #overlay, #hud, #strada-music, and #strada-map-max */
+#overlay.settings .settingTabs button[aria-pressed=true],
+#overlay.settings .row .end.options,
+#overlay.settings .soundLevel output,
+#overlay.lobby .row.entry:not(.selected),
+#overlay.lobby .row .end,
+#overlay .row.selected > svg,
+#overlay .row.selected > .ordinal,
+#overlay .row:focus-visible > svg,
+#overlay .breadcrumb .dim,
+#overlay .kicker,
+#overlay .route .row .ordinal,
+#overlay .lookouts .row .ordinal,
+#overlay .places .playerRow,
+#overlay .raceResult,
+#overlay .lapChart .record,
+#overlay .recordNote,
+#overlay #expiry,
+#overlay .pairCode {
+  color: var(--strada-accent);
 }
 
-.swPlateInput:focus {
-  border-color: var(--strada-accent);
+#overlay.settings .settingTabs button[aria-pressed=true]:after,
+#overlay.settings .row[aria-checked=true] .switch {
+  background: var(--strada-accent);
 }
 
-/* Override accent colours across music panel & maximized map */
+#overlay.settings .soundLevel input {
+  background: linear-gradient(90deg, var(--strada-accent) var(--volume), #eef1f344 var(--volume)) center / 100% 4px no-repeat;
+}
+
+#overlay:is(.pause,.settings,.controls,.lobby,.duoFinish,.exitPair) .row:is(.selected,:focus-visible) {
+  border-left-color: var(--strada-accent);
+}
+
+#overlay:is(.pause,.lobby,.duoFinish,.exitPair) .row.selected {
+  background: var(--strada-accent);
+  border-left-color: var(--strada-accent);
+  color: #131512;
+}
+
+#overlay .row:after {
+  border-left-color: var(--strada-accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--strada-accent) 20%, transparent), color-mix(in srgb, var(--strada-accent) 8%, transparent) 54%, transparent 98%);
+}
+
+#hud #progress {
+  background: var(--strada-accent);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--strada-accent) 45%, transparent);
+}
+
+#hud .waypoint,
+#hud #abs,
+#hud #tcs,
+#hud #now,
+#hud #penalty,
+#hud #duoCount {
+  color: var(--strada-accent);
+}
+
+#hud #needle path {
+  fill: var(--strada-accent);
+}
+
 #strada-music .sm-btn.active,
 #strada-music .sm-btn.sm-play,
 #strada-music .sm-tab.active,
 #strada-music .sm-track.current,
 #strada-music .sm-empty code,
 #strada-music .sm-add-btn:hover,
+#strada-music .sm-sc-chip:hover,
 #strada-map-max .mm-btn:hover,
 #strada-map-max .mm-btn.active {
   color: var(--strada-accent);
 }
 
-#strada-music.playing .sm-dot,
+#strada-music .sm-btn.sm-play {
+  background: color-mix(in srgb, var(--strada-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--strada-accent) 45%, transparent);
+}
+
+#strada-music .sm-btn.sm-play:hover {
+  background: color-mix(in srgb, var(--strada-accent) 24%, transparent);
+}
+
+#strada-music.playing .sm-dot {
+  background: var(--strada-accent);
+  box-shadow: 0 0 6px var(--strada-accent);
+}
+
 #strada-music .sm-progress-fill,
 #strada-music input[type="range"]::-webkit-slider-thumb,
 #strada-music input[type="range"]::-moz-range-thumb {
   background: var(--strada-accent);
 }
 
+#strada-music .sm-progress-fill {
+  box-shadow: 0 0 4px color-mix(in srgb, var(--strada-accent) 50%, transparent);
+}
+
 #strada-music .sm-tab.active {
+  background: color-mix(in srgb, var(--strada-accent) 16%, transparent);
   box-shadow: inset 0 -2px 0 var(--strada-accent);
 }
 
 #strada-music .sm-track.current {
   border-left-color: var(--strada-accent);
+}
+
+#strada-music .sm-sc-input:focus,
+#strada-music .sm-search:focus,
+#strada-music .sm-add-btn:hover,
+#strada-music .sm-sc-chip:hover,
+#strada-music.dragover .sm-shell {
+  border-color: var(--strada-accent);
 }
